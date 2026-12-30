@@ -244,6 +244,17 @@ def _is_dedented_copy(matched_text: str, old_text: str, indent: str) -> bool:
     )
 
 
+def _matched_indents(matched_text: str, old_text: str) -> dict:
+    """Map each indentation used in ``old_text`` to those its lines have in the file."""
+    indents = {}
+    for file_line, old_line in zip(matched_text.split('\n'), old_text.strip('\n').split('\n')):
+        if old_line.strip():
+            old_indent = old_line[:len(old_line) - len(old_line.lstrip())]
+            file_indent = file_line[:len(file_line) - len(file_line.lstrip())]
+            indents.setdefault(old_indent, set()).add(file_indent)
+    return indents
+
+
 def reindent_replacement(matched_text: str, old_text: str, new_text: str,
                          outer_indent: str = '') -> str:
     """
@@ -278,10 +289,16 @@ def reindent_replacement(matched_text: str, old_text: str, new_text: str,
     if file_indent == old_indent:
         return new_text
 
+    # Lines indented less than the first one cannot take its delta as a prefix
+    # swap, so look up what the same indentation in old_text is in the file.
+    matched = _matched_indents(matched_text, old_text)
     out = []
     for line in new_text.split('\n'):
-        if line.strip() and line.startswith(old_indent):
+        indent = line[:len(line) - len(line.lstrip())]
+        if line.strip() and indent.startswith(old_indent):
             out.append(file_indent + line[len(old_indent):])
+        elif line.strip() and len(matched.get(indent, ())) == 1:
+            out.append(min(matched[indent]) + line[len(indent):])
         else:
             out.append(line)
     return '\n'.join(out)
